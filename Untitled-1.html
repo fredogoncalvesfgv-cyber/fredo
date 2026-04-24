@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Subline Manager V2</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; padding: 20px; color: #333; }
+        .container { max-width: 1000px; margin: auto; }
+        .card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); margin-bottom: 20px; }
+        .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-bottom: 20px; }
+        .stat-box { background: #1a3a5f; color: white; padding: 15px; border-radius: 8px; text-align: center; }
+        .stat-value { font-size: 1.5em; font-weight: bold; display: block; }
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #eee; }
+        tr:hover { background-color: #f9f9f9; }
+        
+        .btn { padding: 8px 15px; border-radius: 6px; border: none; cursor: pointer; font-weight: bold; }
+        .btn-main { background: #1a3a5f; color: white; }
+        .btn-detail { background: #3498db; color: white; margin-right: 5px; }
+        .btn-delete { background: #e74c3c; color: white; }
+        
+        .hidden { display: none; }
+        .header-flex { display: flex; justify-content: space-between; align-items: center; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="vue-globale">
+        <h1>Subline : Tableau de Bord</h1>
+        <div class="stats">
+            <div class="stat-box"> <span class="stat-value" id="stat-salons">0</span> Salons </div>
+            <div class="stat-box"> <span class="stat-value" id="stat-abonnés">0</span> Abonnés Total </div>
+            <div class="stat-box"> <span class="stat-value" id="stat-ca">0 €</span> CA Mensuel </div>
+        </div>
+
+        <div class="card">
+            <h2>Nouveau Salon</h2>
+            <input type="text" id="nomSalon" placeholder="Nom du Salon">
+            <button class="btn btn-main" onclick="ajouterSalon()">Ajouter</button>
+        </div>
+
+        <div class="card">
+            <h2>Mes Salons Partenaires</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Salon</th>
+                        <th>Abonnés</th>
+                        <th>Revenu Subline</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="liste-salons"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="vue-details" class="hidden">
+        <div class="header-flex">
+            <h1 id="titre-salon-detail">Nom du Salon</h1>
+            <button class="btn btn-main" onclick="afficherGlobale()">← Retour</button>
+        </div>
+
+        <div class="card">
+            <h3>Ajouter un Abonné (Client du salon)</h3>
+            <input type="text" id="nomAbonne" placeholder="Nom du client">
+            <button class="btn btn-main" onclick="ajouterAbonne()">Inscrire</button>
+        </div>
+
+        <div class="card">
+            <h3>Liste des Abonnés</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Nom</th>
+                        <th>Date d'inscription</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody id="liste-abonnes"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    let salons = JSON.parse(localStorage.getItem('subline_v2')) || [];
+    let salonActuelId = null;
+
+    // --- LOGIQUE SALONS ---
+    function ajouterSalon() {
+        const nom = document.getElementById('nomSalon').value;
+        if (!nom) return;
+        const nouveau = { id: Date.now(), nom: nom, abonnesListe: [] };
+        salons.push(nouveau);
+        sauvegarder();
+        document.getElementById('nomSalon').value = "";
+    }
+
+    function supprimerSalon(id) {
+        salons = salons.filter(s => s.id !== id);
+        sauvegarder();
+    }
+
+    // --- LOGIQUE ABONNÉS ---
+    function voirDetails(id) {
+        salonActuelId = id;
+        const salon = salons.find(s => s.id === id);
+        document.getElementById('titre-salon-detail').innerText = salon.nom;
+        document.getElementById('vue-globale').classList.add('hidden');
+        document.getElementById('vue-details').classList.remove('hidden');
+        afficherAbonnes();
+    }
+
+    function afficherGlobale() {
+        document.getElementById('vue-globale').classList.remove('hidden');
+        document.getElementById('vue-details').classList.add('hidden');
+        afficherTout();
+    }
+
+    function ajouterAbonne() {
+        const nom = document.getElementById('nomAbonne').value;
+        if (!nom) return;
+        const salon = salons.find(s => s.id === salonActuelId);
+        salon.abonnesListe.push({ 
+            id: Date.now(), 
+            nom: nom, 
+            date: new Date().toLocaleDateString('fr-FR') 
+        });
+        sauvegarder();
+        document.getElementById('nomAbonne').value = "";
+        afficherAbonnes();
+    }
+
+    // --- AFFICHAGE & SAUVEGARDE ---
+    function sauvegarder() {
+        localStorage.setItem('subline_v2', JSON.stringify(salons));
+        afficherTout();
+    }
+
+    function calculerTarif(nb) {
+        if (nb <= 20) return 50;
+        if (nb <= 50) return 60;
+        return 85;
+    }
+
+    function afficherTout() {
+        const corps = document.getElementById('liste-salons');
+        corps.innerHTML = "";
+        let totalAbo = 0; let totalCA = 0;
+
+        salons.forEach(s => {
+            const nb = s.abonnesListe.length;
+            const tarif = calculerTarif(nb);
+            totalAbo += nb; totalCA += tarif;
+
+            corps.innerHTML += `
+                <tr>
+                    <td><strong>${s.nom}</strong></td>
+                    <td>${nb} abonnés</td>
+                    <td>${tarif} €/mois</td>
+                    <td>
+                        <button class="btn btn-detail" onclick="voirDetails(${s.id})">Gérer</button>
+                        <button class="btn btn-delete" onclick="supprimerSalon(${s.id})">X</button>
+                    </td>
+                </tr>`;
+        });
+        document.getElementById('stat-salons').innerText = salons.length;
+        document.getElementById('stat-abonnés').innerText = totalAbo;
+        document.getElementById('stat-ca').innerText = totalCA + " €";
+    }
+
+    function afficherAbonnes() {
+        const corps = document.getElementById('liste-abonnes');
+        corps.innerHTML = "";
+        const salon = salons.find(s => s.id === salonActuelId);
+        salon.abonnesListe.forEach(a => {
+            corps.innerHTML += `<tr><td>${a.nom}</td><td>${a.date}</td><td><button class="btn btn-delete" onclick="supprimerAbonne(${a.id})">Résilier</button></td></tr>`;
+        });
+    }
+
+    function supprimerAbonne(idAbo) {
+        const salon = salons.find(s => s.id === salonActuelId);
+        salon.abonnesListe = salon.abonnesListe.filter(a => a.id !== idAbo);
+        sauvegarder();
+        afficherAbonnes();
+    }
+
+    afficherTout();
+</script>
+</body>
+</html>
